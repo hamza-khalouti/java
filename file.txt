@@ -1,0 +1,691 @@
+// FILE: MicroServiceEmployeeApplication.java
+package ma.uni.etidant.TP4;
+
+import java.sql.Date;
+
+import org.springframework.boot.CommandLineRunner;
+import org.springframework.boot.SpringApplication;
+import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.context.annotation.Bean;
+
+import lombok.RequiredArgsConstructor;
+import ma.uni.etidant.TP4.dao.ContratRepository;
+import ma.uni.etidant.TP4.dao.DepartementRepository;
+import ma.uni.etidant.TP4.dao.EmployeeRepository;
+import ma.uni.etidant.TP4.dao.TacheRepository;
+import ma.uni.etidant.TP4.entites.Contrat;
+import ma.uni.etidant.TP4.entites.Departement;
+import ma.uni.etidant.TP4.entites.Employee;
+import ma.uni.etidant.TP4.entites.Tache;
+
+@SpringBootApplication
+@RequiredArgsConstructor
+public class MicroServiceEmployeeApplication {
+
+    public static void main(String[] args) {
+        SpringApplication.run(MicroServiceEmployeeApplication.class, args);
+    }
+
+    @Bean
+    CommandLineRunner initDatabase(DepartementRepository deptRepo, 
+                                   EmployeeRepository empRepo, 
+                                   ContratRepository contratRepo, 
+                                   TacheRepository tacheRepo) {
+        return args -> {
+            if (empRepo.count() > 0) {
+                System.out.println("Database already initialized!");
+                return;
+            }
+            System.out.println("Initializing database...");
+
+            // 1. Departements
+            Departement d1 = deptRepo.save(Departement.builder().libelle("Informatique").build());
+            Departement d2 = deptRepo.save(Departement.builder().libelle("Réseaux").build());
+
+            // 2. Contrats
+            Contrat c1 = contratRepo.save(Contrat.builder().reference("CDI-001").type("CDI").dateDebut(new Date(System.currentTimeMillis())).dateFin(new Date(System.currentTimeMillis() + 31536000000L)).build());
+            Contrat c2 = contratRepo.save(Contrat.builder().reference("CDD-001").type("CDD").dateDebut(new Date(System.currentTimeMillis())).dateFin(new Date(System.currentTimeMillis() + 15768000000L)).build());
+
+            // 3. Taches
+            Tache t1 = tacheRepo.save(Tache.builder().designation("Développement Backend").type_tache("Tech").duree(30).build());
+            Tache t2 = tacheRepo.save(Tache.builder().designation("Maintenance Réseau").type_tache("Tech").duree(15).build());
+            Tache t3 = tacheRepo.save(Tache.builder().designation("Réunion Client").type_tache("Management").duree(2).build());
+
+            // 4. Employees
+            Employee e1 = Employee.builder().cin("AB123456").name("Ahmed Benali").dateOfBirth(Date.valueOf("1990-01-01")).departement(d1).contrat(c1).build();
+            Employee e2 = Employee.builder().cin("CD789012").name("Mohamed Alami").dateOfBirth(Date.valueOf("1985-05-15")).departement(d2).contrat(c2).build();
+            
+            e1 = empRepo.save(e1);
+            e2 = empRepo.save(e2);
+
+            // 5. Associate Taches to Employees (ManyToMany)
+            e1.getTaches().add(t1);
+            e1.getTaches().add(t3);
+            e2.getTaches().add(t2);
+            e2.getTaches().add(t3);
+
+            empRepo.save(e1);
+            empRepo.save(e2);
+
+            System.out.println("Database initialized successfully!");
+        };
+    }
+}
+
+
+// FILE: Contrat.java
+package ma.uni.etidant.TP4.entites;
+
+import java.sql.Date;
+import com.fasterxml.jackson.annotation.JsonBackReference;
+import jakarta.persistence.*;
+import lombok.*;
+
+@Entity
+@Data @AllArgsConstructor @NoArgsConstructor @Builder
+public class Contrat {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+    private String reference;
+    private String type;
+    private Date dateDebut;
+    private Date dateFin;
+
+    @OneToOne(mappedBy = "contrat")
+    @JsonBackReference
+    private Employee employee;
+}
+
+
+// FILE: Departement.java
+package ma.uni.etidant.TP4.entites;
+
+import java.util.List;
+import com.fasterxml.jackson.annotation.JsonManagedReference;
+import jakarta.persistence.*;
+import lombok.*;
+
+@Entity
+@Data @AllArgsConstructor @NoArgsConstructor @Builder
+public class Departement {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+    private String libelle;
+
+    @OneToMany(mappedBy = "departement")
+    @JsonManagedReference
+    private List<Employee> employees;
+}
+
+
+
+// FILE: Employee.java
+package ma.uni.etidant.TP4.entites;
+
+import java.sql.Date;
+import java.util.List;
+import com.fasterxml.jackson.annotation.JsonBackReference;
+import com.fasterxml.jackson.annotation.JsonManagedReference;
+import jakarta.persistence.*;
+import lombok.*;
+
+@Entity
+@Data @AllArgsConstructor @NoArgsConstructor @Builder
+public class Employee {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+    private String cin;
+    private String name;
+    private Date dateOfBirth;
+
+    @ManyToOne
+    @JsonBackReference
+    private Departement departement;
+
+    @OneToOne
+    @JsonManagedReference
+    private Contrat contrat;
+
+    @ManyToMany
+    @JsonManagedReference
+    private List<Tache> taches;
+}
+
+
+// FILE: Tache.java
+package ma.uni.etidant.TP4.entites;
+
+import java.util.List;
+import com.fasterxml.jackson.annotation.JsonBackReference;
+import jakarta.persistence.*;
+import lombok.*;
+
+@Entity
+@Data @AllArgsConstructor @NoArgsConstructor @Builder
+public class Tache {
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+    private String designation;
+    private String type_tache;
+    private int duree;
+
+    @ManyToMany(mappedBy = "taches")
+    @JsonBackReference
+    private List<Employee> employees;
+}
+
+
+
+// FILE: ContratRepository.java
+package ma.uni.etidant.TP4.dao;
+
+import java.util.List;
+import org.springframework.data.jpa.repository.JpaRepository;
+import ma.uni.etidant.TP4.entites.Contrat;
+
+
+public interface ContratRepository extends JpaRepository<Contrat, Long> {
+    List<Contrat> findByType(String type);
+    Contrat findByReference(String reference);
+}
+
+
+// FILE: DepartementRepository.java
+package ma.uni.etidant.TP4.dao;
+
+import java.util.List;
+import org.springframework.data.jpa.repository.JpaRepository;
+import ma.uni.etidant.TP4.entites.Departement;
+
+public interface DepartementRepository extends JpaRepository<Departement, Long> {
+    List<Departement> findByLibelleContaining(String libelle);
+}
+
+
+// FILE: EmployeeRepository.java
+package ma.uni.etidant.TP4.dao;
+
+import java.util.List;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
+
+import ma.uni.etidant.TP4.entites.Employee;
+
+public interface EmployeeRepository extends JpaRepository<Employee, Long> {
+    List<Employee> findByName(String name);
+    Employee findByCin(String cin);
+    
+    @Query("SELECT e FROM Employee e WHERE e.departement.id = :idDept")
+    List<Employee> findEmployeesByDepartementId(@Param("idDept") Long idDept);
+
+    @Query("SELECT e FROM Employee e WHERE e.contrat.id = :idContrat")
+    List<Employee> findEmployeesByContratId(@Param("idContrat") Long idContrat);
+}
+
+
+// FILE: TacheRepository.java
+package ma.uni.etidant.TP4.dao;
+
+import java.util.List;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import ma.uni.etidant.TP4.entites.Tache;
+
+
+public interface TacheRepository extends JpaRepository<Tache, Long> {
+    List<Tache> findByType_tache(String type);
+    List<Tache> findByDesignation(String designation);
+    List<Tache> findByDuree(int duree);
+}
+
+
+
+// FILE: ContratMetier.java
+package ma.uni.etidant.TP4.metier;
+
+import java.util.List;
+import ma.uni.etidant.TP4.entites.Contrat;
+
+
+public interface ContratMetier {
+    List<Contrat> getAll();
+    Contrat getById(Long id);
+    Contrat save(Contrat contrat);
+    Contrat update(Long id, Contrat contrat);
+    void delete(Long id);
+    List<Contrat> findByType(String type);
+    Contrat findByReference(String reference);
+}
+
+
+// FILE: DepartementMetier.java
+package ma.uni.etidant.TP4.metier;
+
+import java.util.List;
+import ma.uni.etidant.TP4.entites.Departement;
+
+public interface DepartementMetier {
+    List<Departement> getAll();
+    Departement getById(Long id);
+    Departement save(Departement dept);
+    Departement update(Long id, Departement dept);
+    void delete(Long id);
+    List<Departement> findByLibelle(String libelle);
+}
+
+
+// FILE: EmployeeMetier.java
+
+package ma.uni.etidant.TP4.metier;
+
+import java.util.List;
+import ma.uni.etidant.TP4.entites.Employee;
+
+public interface EmployeeMetier {
+    List<Employee> getAll();
+    Employee getById(Long id);
+    Employee save(Employee employee);
+    Employee update(Long id, Employee employee);
+    void delete(Long id);
+    List<Employee> findByName(String name);
+    Employee findByCin(String cin);
+    List<Employee> findByDepartementId(Long idDept);
+    List<Employee> findByContratId(Long idContrat);
+    
+    Employee assignDepartement(Long idEmp, Long idDept);
+    Employee assignContrat(Long idEmp, Long idContrat);
+    Employee addTache(Long idEmp, Long idTache);
+    Employee removeTache(Long idEmp, Long idTache);
+}
+
+
+
+// FILE: TacheMetier.java
+
+package ma.uni.etidant.TP4.metier;
+
+import java.util.List;
+import ma.uni.etidant.TP4.entites.Tache;
+
+public interface TacheMetier {
+    List<Tache> getAll();
+    Tache getById(Long id);
+    Tache save(Tache tache);
+    Tache update(Long id, Tache tache);
+    void delete(Long id);
+    List<Tache> findByType(String type);
+    List<Tache> findByDesignation(String designation);
+    List<Tache> findByDuree(int duree);
+}
+
+
+// FILE: ContratMetierImpl.java
+
+package ma.uni.etidant.TP4.metier.impl;
+
+import java.util.List;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import lombok.RequiredArgsConstructor;
+import ma.uni.etidant.TP4.dao.ContratRepository;
+import ma.uni.etidant.TP4.entites.Contrat;
+import ma.uni.etidant.TP4.metier.ContratMetier;
+
+@Service
+@RequiredArgsConstructor
+@Transactional
+public class ContratMetierImpl implements ContratMetier {
+
+    private final ContratRepository repo;
+
+    @Override
+    public List<Contrat> getAll() { return repo.findAll(); }
+
+    @Override
+    public Contrat getById(Long id) {
+        return repo.findById(id).orElseThrow(() -> new RuntimeException("Contrat introuvable"));
+    }
+
+    @Override
+    public Contrat save(Contrat contrat) { return repo.save(contrat); }
+
+    @Override
+    public Contrat update(Long id, Contrat contrat) {
+        Contrat existing = getById(id);
+        existing.setReference(contrat.getReference());
+        existing.setType(contrat.getType());
+        existing.setDateDebut(contrat.getDateDebut());
+        existing.setDateFin(contrat.getDateFin());
+        return repo.save(existing);
+    }
+
+    @Override
+    public void delete(Long id) { repo.delete(getById(id)); }
+
+    @Override
+    public List<Contrat> findByType(String type) { return repo.findByType(type); }
+
+    @Override
+    public Contrat findByReference(String reference) { return repo.findByReference(reference); }
+}
+
+
+// FILE: DepartementMetierImpl.java
+package ma.uni.etidant.TP4.metier.impl;
+
+import java.util.List;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import lombok.RequiredArgsConstructor;
+import ma.uni.etidant.TP4.dao.DepartementRepository;
+import ma.uni.etidant.TP4.entites.Departement;
+import ma.uni.etidant.TP4.metier.DepartementMetier;
+
+@Service
+@RequiredArgsConstructor
+@Transactional
+public class DepartementMetierImpl implements DepartementMetier {
+
+    private final DepartementRepository repo;
+
+    @Override
+    public List<Departement> getAll() { return repo.findAll(); }
+
+    @Override
+    public Departement getById(Long id) {
+        return repo.findById(id).orElseThrow(() -> new RuntimeException("Departement introuvable"));
+    }
+
+    @Override
+    public Departement save(Departement departement) { return repo.save(departement); }
+
+    @Override
+    public Departement update(Long id, Departement departement) {
+        Departement existing = getById(id);
+        existing.setLibelle(departement.getLibelle());
+        return repo.save(existing);
+    }
+
+    @Override
+    public void delete(Long id) { repo.delete(getById(id)); }
+
+    @Override
+    public List<Departement> findByLibelle(String libelle) { return repo.findByLibelleContaining(libelle); }
+}
+
+
+// FILE: EmployeeMetierImpl.java
+package ma.uni.etidant.TP4.metier.impl;
+
+import java.util.ArrayList;
+import java.util.List;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import lombok.RequiredArgsConstructor;
+import ma.uni.etidant.TP4.dao.*;
+import ma.uni.etidant.TP4.entites.*;
+import ma.uni.etidant.TP4.metier.EmployeeMetier;
+
+@Service
+@RequiredArgsConstructor
+@Transactional
+public class EmployeeMetierImpl implements EmployeeMetier {
+
+    private final EmployeeRepository employeeRepository;
+    private final DepartementRepository departementRepository;
+    private final ContratRepository contratRepository;
+    private final TacheRepository tacheRepository;
+
+    @Override
+    public List<Employee> getAll() { return employeeRepository.findAll(); }
+
+    @Override
+    public Employee getById(Long id) {
+        return employeeRepository.findById(id).orElseThrow(() -> new RuntimeException("Employee introuvable"));
+    }
+
+    @Override
+    public Employee save(Employee employee) { return employeeRepository.save(employee); }
+
+    @Override
+    public Employee update(Long id, Employee employee) {
+        Employee existing = getById(id);
+        existing.setCin(employee.getCin());
+        existing.setName(employee.getName());
+        existing.setDateOfBirth(employee.getDateOfBirth());
+        return employeeRepository.save(existing);
+    }
+
+    @Override
+    public void delete(Long id) { employeeRepository.delete(getById(id)); }
+
+    @Override
+    public List<Employee> findByName(String name) { return employeeRepository.findByName(name); }
+
+    @Override
+    public Employee findByCin(String cin) { return employeeRepository.findByCin(cin); }
+
+    @Override
+    public List<Employee> findByDepartementId(Long idDept) { return employeeRepository.findEmployeesByDepartementId(idDept); }
+
+    @Override
+    public List<Employee> findByContratId(Long idContrat) { return employeeRepository.findEmployeesByContratId(idContrat); }
+
+    @Override
+    public Employee assignDepartement(Long idEmp, Long idDept) {
+        Employee emp = getById(idEmp);
+        Departement dept = departementRepository.findById(idDept).orElseThrow(() -> new RuntimeException("Departement introuvable"));
+        emp.setDepartement(dept);
+        return employeeRepository.save(emp);
+    }
+
+    @Override
+    public Employee assignContrat(Long idEmp, Long idContrat) {
+        Employee emp = getById(idEmp);
+        Contrat contrat = contratRepository.findById(idContrat).orElseThrow(() -> new RuntimeException("Contrat introuvable"));
+        emp.setContrat(contrat);
+        return employeeRepository.save(emp);
+    }
+
+    @Override
+    public Employee addTache(Long idEmp, Long idTache) {
+        Employee emp = getById(idEmp);
+        Tache tache = tacheRepository.findById(idTache).orElseThrow(() -> new RuntimeException("Tache introuvable"));
+        if (emp.getTaches() == null) emp.setTaches(new ArrayList<>());
+        if (emp.getTaches().stream().noneMatch(t -> t.getId().equals(idTache))) {
+            emp.getTaches().add(tache);
+        }
+        return employeeRepository.save(emp);
+    }
+
+    @Override
+    public Employee removeTache(Long idEmp, Long idTache) {
+        Employee emp = getById(idEmp);
+        if (emp.getTaches() != null) {
+            emp.getTaches().removeIf(t -> t.getId().equals(idTache));
+        }
+        return employeeRepository.save(emp);
+    }
+}
+
+
+// FILE: TacheController.java
+
+package ma.uni.etidant.TP4.controller;
+
+import java.util.List;
+import org.springframework.web.bind.annotation.*;
+import lombok.RequiredArgsConstructor;
+import ma.uni.etidant.TP4.metier.TacheMetier;
+
+import ma.uni.etidant.TP4.entites.Tache;
+
+
+@RestController
+@RequestMapping("/microservice/taches")
+@RequiredArgsConstructor
+public class TacheController {
+    private final TacheMetier service;
+    @GetMapping public List<Tache> getAll() { return service.getAll(); }
+    @GetMapping("/{id}") public Tache getById(@PathVariable Long id) { return service.getById(id); }
+    @PostMapping public Tache save(@RequestBody Tache t) { return service.save(t); }
+    @PutMapping("/{id}") public Tache update(@PathVariable Long id, @RequestBody Tache t) { return service.update(id, t); }
+    @DeleteMapping("/{id}") public void delete(@PathVariable Long id) { service.delete(id); }
+    @GetMapping("/type/{type}") public List<Tache> findByType(@PathVariable String type) { return service.findByType(type); }
+    @GetMapping("/designation/{designation}") public List<Tache> findByDesignation(@PathVariable String designation) { return service.findByDesignation(designation); }
+    @GetMapping("/duree/{duree}") public List<Tache> findByDuree(@PathVariable int duree) { return service.findByDuree(duree); }
+}
+
+
+// FILE: ContratController.java
+
+package ma.uni.etidant.TP4.controller;
+
+import java.util.List;
+import org.springframework.web.bind.annotation.*;
+import lombok.RequiredArgsConstructor;
+import ma.uni.etidant.TP4.entites.Contrat;
+import ma.uni.etidant.TP4.metier.ContratMetier;
+
+@RestController
+@RequestMapping("/microservice/contrats")
+@RequiredArgsConstructor
+public class ContratController {
+    private final ContratMetier service;
+    @GetMapping public List<Contrat> getAll() { return service.getAll(); }
+    @GetMapping("/{id}") public Contrat getById(@PathVariable Long id) { return service.getById(id); }
+    @PostMapping public Contrat save(@RequestBody Contrat c) { return service.save(c); }
+    @PutMapping("/{id}") public Contrat update(@PathVariable Long id, @RequestBody Contrat c) { return service.update(id, c); }
+    @DeleteMapping("/{id}") public void delete(@PathVariable Long id) { service.delete(id); }
+    @GetMapping("/type/{type}") public List<Contrat> findByType(@PathVariable String type) { return service.findByType(type); }
+    @GetMapping("/reference/{ref}") public Contrat findByRef(@PathVariable String ref) { return service.findByReference(ref); }
+}
+
+
+// FILE: DepartementController.java
+package ma.uni.etidant.TP4.controller;
+
+import java.util.List;
+import org.springframework.web.bind.annotation.*;
+import lombok.RequiredArgsConstructor;
+import ma.uni.etidant.TP4.entites.*;
+import ma.uni.etidant.TP4.metier.DepartementMetier;
+
+
+@RestController
+@RequestMapping("/microservice/departements")
+@RequiredArgsConstructor
+public class DepartementController {
+    private final DepartementMetier service;
+    @GetMapping public List<Departement> getAll() { return service.getAll(); }
+    @GetMapping("/{id}") public Departement getById(@PathVariable Long id) { return service.getById(id); }
+    @PostMapping public Departement save(@RequestBody Departement d) { return service.save(d); }
+    @PutMapping("/{id}") public Departement update(@PathVariable Long id, @RequestBody Departement d) { return service.update(id, d); }
+    @DeleteMapping("/{id}") public void delete(@PathVariable Long id) { service.delete(id); }
+    @GetMapping("/libelle/{libelle}") public List<Departement> findByLibelle(@PathVariable String libelle) { return service.findByLibelle(libelle); }
+}
+
+
+// FILE: EmployeeController.java
+
+package ma.uni.etidant.TP4.controller;
+
+import java.util.List;
+import org.springframework.web.bind.annotation.*;
+import lombok.RequiredArgsConstructor;
+import ma.uni.etidant.TP4.entites.Employee;
+import ma.uni.etidant.TP4.metier.EmployeeMetier;
+
+@RestController
+@RequestMapping("/microservice/employees")
+@RequiredArgsConstructor
+public class EmployeeController {
+    private final EmployeeMetier service;
+
+    @GetMapping public List<Employee> getAll() { return service.getAll(); }
+    @GetMapping("/{id}") public Employee getById(@PathVariable Long id) { return service.getById(id); }
+    @PostMapping public Employee save(@RequestBody Employee e) { return service.save(e); }
+    @PutMapping("/{id}") public Employee update(@PathVariable Long id, @RequestBody Employee e) { return service.update(id, e); }
+    @DeleteMapping("/{id}") public void delete(@PathVariable Long id) { service.delete(id); }
+
+    @GetMapping("/name/{name}") public List<Employee> findByName(@PathVariable String name) { return service.findByName(name); }
+    @GetMapping("/cin/{cin}") public Employee findByCin(@PathVariable String cin) { return service.findByCin(cin); }
+    @GetMapping("/departement/{idDept}") public List<Employee> findByDept(@PathVariable Long idDept) { return service.findByDepartementId(idDept); }
+    @GetMapping("/contrat/{idContrat}") public List<Employee> findByContrat(@PathVariable Long idContrat) { return service.findByContratId(idContrat); }
+
+    @PutMapping("/{idEmp}/departement/{idDept}")
+    public Employee assignDept(@PathVariable Long idEmp, @PathVariable Long idDept) {
+        return service.assignDepartement(idEmp, idDept);
+    }
+
+    @PutMapping("/{idEmp}/contrat/{idContrat}")
+    public Employee assignContrat(@PathVariable Long idEmp, @PathVariable Long idContrat) {
+        return service.assignContrat(idEmp, idContrat);
+    }
+
+    @PostMapping("/{idEmp}/taches/{idTache}")
+    public Employee addTache(@PathVariable Long idEmp, @PathVariable Long idTache) {
+        return service.addTache(idEmp, idTache);
+    }
+
+    @DeleteMapping("/{idEmp}/taches/{idTache}")
+    public Employee removeTache(@PathVariable Long idEmp, @PathVariable Long idTache) {
+        return service.removeTache(idEmp, idTache);
+    }
+}
+
+// FILE: TacheMetierImpl.java
+package ma.uni.etidant.TP4.metier.impl;
+
+import java.util.List;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import lombok.RequiredArgsConstructor;
+import ma.uni.etidant.TP4.dao.TacheRepository;
+import ma.uni.etidant.TP4.entites.Tache;
+import ma.uni.etidant.TP4.metier.TacheMetier;
+
+@Service
+@RequiredArgsConstructor
+@Transactional
+public class TacheMetierImpl implements TacheMetier {
+
+    private final TacheRepository repo;
+
+    @Override
+    public List<Tache> getAll() { return repo.findAll(); }
+
+    @Override
+    public Tache getById(Long id) {
+        return repo.findById(id).orElseThrow(() -> new RuntimeException("Tache introuvable"));
+    }
+
+    @Override
+    public Tache save(Tache tache) { return repo.save(tache); }
+
+    @Override
+    public Tache update(Long id, Tache tache) {
+        Tache existing = getById(id);
+        existing.setDesignation(tache.getDesignation());
+        existing.setType_tache(tache.getType_tache());
+        existing.setDuree(tache.getDuree());
+        return repo.save(existing);
+    }
+
+    @Override
+    public void delete(Long id) { repo.delete(getById(id)); }
+
+    @Override
+    public List<Tache> findByType(String type) { return repo.findByType_tache(type); }
+
+    @Override
+    public List<Tache> findByDesignation(String designation) { return repo.findByDesignation(designation); }
+
+    @Override
+    public List<Tache> findByDuree(int duree) { return repo.findByDuree(duree); }
+}
